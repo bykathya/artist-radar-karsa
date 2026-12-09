@@ -542,7 +542,11 @@ ok($c === 0 && $nc['tg_chat_id'] === '-1009876543210', 'telegram-chat: id grup d
 @unlink("$DIR/tg_updates.json");
 [$c, $o] = cli('cron/set_secret.php', ['x'], 'echo AAAAAAAAAAAAAAAAAAAAATesBearerPalsu%3Dabcdefghijklmnopqrstuvwxyz | ');
 $nc = require "$DIR/config.php";
-ok($c === 0 && $nc['x_bearer'] === 'AAAAAAAAAAAAAAAAAAAAATesBearerPalsu=abcdefghijklmnopqrstuvwxyz' && !str_contains($o, 'TesBearerPalsu'), 'Bearer Token X tersimpan (di-decode), tidak dicetak', $o);
+// Disimpan persis seperti di portal X (%3D tetap %3D): X menolak (401) bentuk yang sudah di-decode
+ok($c === 0 && $nc['x_bearer'] === 'AAAAAAAAAAAAAAAAAAAAATesBearerPalsu%3Dabcdefghijklmnopqrstuvwxyz' && !str_contains($o, 'TesBearerPalsu'), 'Bearer Token X tersimpan apa adanya (berkode %), tidak dicetak', $o);
+[$c, $o] = cli('cron/set_secret.php', ['x'], 'echo AAAAAAAAAAAAAAAAAAAAATesBearerPalsu=abcdefghijklmnopqrstuvwxyz | ');
+$nc = require "$DIR/config.php";
+ok($c === 0 && $nc['x_bearer'] === 'AAAAAAAAAAAAAAAAAAAAATesBearerPalsu%3Dabcdefghijklmnopqrstuvwxyz', 'Bearer Token X yang tersalin dalam bentuk = dikodekan kembali jadi %3D', $o);
 [$c, $o] = cli('cron/set_secret.php', ['x'], 'echo pendek | ');
 ok($c === 1 && (require "$DIR/config.php")['x_bearer'] === $nc['x_bearer'], 'Bearer Token format salah ditolak', $o);
 write_cfg($cfg);

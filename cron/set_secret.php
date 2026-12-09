@@ -15,8 +15,11 @@ function secret_prompt(string $label): string {
     echo "Tempel $label (tidak tampil di layar), lalu Enter: ";
     $tty = stream_isatty(STDIN);
     if ($tty) system('stty -echo');
-    $v = trim((string)fgets(STDIN));
+    $v = (string)fgets(STDIN);
     if ($tty) system('stty echo');
+    // Buang kode tempel terminal (ESC[200~ … ESC[201~), spasi khusus (nbsp), dan karakter tak terlihat lain
+    $v = str_replace(["\e[200~", "\e[201~", "\u{00A0}", "\u{200B}"], '', $v);
+    $v = trim((string)preg_replace('/[\x00-\x1F\x7F]/', '', $v));
     echo "\n";
     return $v;
 }
@@ -55,15 +58,26 @@ try {
             break;
 
         case 'x':
-            $t = rawurldecode(secret_prompt('Bearer Token X API'));
-            if (!preg_match('/^[A-Za-z0-9%_\-=+\/]{40,}$/', $t)) secret_fail('Format Bearer Token tidak dikenali (salin "Bearer Token", bukan API Key/Secret).');
+            $raw = secret_prompt('Bearer Token X API');
+            // Simpan persis seperti di portal X (dengan %2B/%3D/%2F). Kalau tersalin dalam bentuk +,=,/ dikodekan
+            // kembali: X menolak (401) bentuk yang sudah di-decode.
+            $t = strtr($raw, ['+' => '%2B', '=' => '%3D', '/' => '%2F']);
+            // Ambil token dari teks yang ikut tersalin (mis. "Bearer AAAA…" atau label di sekitarnya)
+            if (preg_match('/AAAA[A-Za-z0-9%_\-=+\/]{36,}/', $t, $tm)) $t = $tm[0];
+            if (!preg_match('/^[A-Za-z0-9%_\-=+\/]{40,}$/', $t)) secret_fail('Format Bearer Token tidak dikenali (salin "Bearer Token", bukan API Key/Secret). '
+                . 'Yang terbaca: ' . strlen($raw) . ' karakter' . (str_starts_with(ltrim($raw), 'AAAA') ? ', diawali AAAA' : ', tidak diawali AAAA')
+                . ($raw === '' ? ' (kosong: tombol Copy belum menyalin, atau Enter tertekan sebelum tempel?)' : '') . '.');
             config_set_string('x_bearer', $t);
             echo "Bearer Token tersimpan di config.php. Dicek saat cron/fetch.php pertama jalan (cek: php cron/fetch.php).\n";
             break;
 
         case 'telegram':
             $t = secret_prompt('token bot dari @BotFather');
-            if (!preg_match('/^\d{5,15}:[A-Za-z0-9_\-]{30,}$/', $t)) secret_fail('Format token tidak dikenali (contoh bentuk: 123456789:AA...).');
+            // Ambil token dari teks yang ikut tersalin (mis. satu baris pesan BotFather)
+            if (preg_match('/\d{5,15}:[A-Za-z0-9_\-]{30,}/', $t, $tm)) $t = $tm[0];
+            if (!preg_match('/^\d{5,15}:[A-Za-z0-9_\-]{30,}$/', $t)) secret_fail('Format token tidak dikenali (contoh bentuk: 123456789:AA...). '
+                . 'Yang terbaca: ' . strlen($t) . ' karakter' . (str_contains($t, ':') ? ', ada titik dua' : ', tanpa titik dua')
+                . ($t === '' ? ' (kosong: Enter tertekan sebelum tempel?)' : '') . '.');
             $r = http_json('POST', "https://api.telegram.org/bot$t/getMe", [], []);
             if (!($r['json']['ok'] ?? false)) secret_fail('Token ditolak Telegram.');
             config_set_string('tg_token', $t);

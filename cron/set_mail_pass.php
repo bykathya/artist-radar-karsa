@@ -15,8 +15,9 @@ system('stty -echo');
 $pass = trim((string)fgets(STDIN));
 system('stty echo');
 echo "\n";
-$pass = strtolower(str_replace(' ', '', $pass));
-if (!preg_match('/^[a-z]{16}$/', $pass)) { fwrite(STDERR, "App Password harus 16 huruf (spasi boleh). Tidak ada yang diubah.\n"); exit(1); }
+// Buang semua selain huruf: spasi biasa, spasi khusus (nbsp) dari halaman Google, dan kode tempel terminal (ESC[200~)
+$pass = strtolower((string)preg_replace('/[^A-Za-z]/', '', $pass));
+if (!preg_match('/^[a-z]{16}$/', $pass)) { fwrite(STDERR, 'App Password harus 16 huruf, yang terbaca ' . strlen($pass) . " huruf. Tidak ada yang diubah.\n"); exit(1); }
 
 $new = preg_replace_callback("/'mail'\s*=>\s*\[[^\]]*\]/s", function ($m) use ($pass) {
     $blk = preg_replace("/('pass'\s*=>\s*)'[^']*'/", "\${1}'$pass'", $m[0], 1);
